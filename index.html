@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>강의 사실 확인서 발급 시스템 | 김제학생교육문화관</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700;900&family=Nanum+Myeongjo:wght@400;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+  :root {
+    --ink: #1a1a1a;
+    --paper: #ffffff;
+    --bg: #ececea;
+    --line: #d8d8d2;
+    --soft: #f5f4ee;
+    --accent: #1c4d3d;
+    --muted: #7a7a72;
+    --border-color: #1a1a1a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Noto Sans KR', sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font-family: inherit; }
+
+  /* SIDEBAR */
+  .sidebar {
+    position: fixed;
+    top: 0; left: 0;
+    width: 280px;
+    height: 100vh;
+    background: #fafaf7;
+    border-right: 1px solid var(--line);
+    padding: 28px 22px;
+    overflow-y: auto;
+    z-index: 10;
+  }
+  .brand {
+    font-family: 'Nanum Myeongjo', serif;
+    font-weight: 800;
+    font-size: 18px;
+    letter-spacing: -0.3px;
+    line-height: 1.35;
+  }
+  .brand-sub {
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: var(--muted);
+    margin: 6px 0 24px;
+    text-transform: uppercase;
+  }
+  .section-title {
+    font-size: 10px;
+    letter-spacing: 2.5px;
+    color: var(--muted);
+    margin: 22px 0 10px;
+    text-transform: uppercase;
+    font-weight: 500;
+  }
+  .section-title::before {
+    content: '';
+    display: inline-block;
+    width: 12px;
+    height: 1px;
+    background: var(--muted);
+    vertical-align: middle;
+    margin-right: 8px;
+  }
+
+  .card, .search-input, .manager-select {
+    width: 100%;
+    display: block;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--paper);
+    padding: 11px 13px;
+    margin-bottom: 6px;
+    font-family: inherit;
+    font-size: 12.5px;
+    color: var(--ink);
+  }
+  .card { cursor: pointer; text-align: left; transition: border-color 0.15s; }
+  .card:hover { border-color: var(--ink); }
+  .card:disabled { opacity: 0.4; cursor: not-allowed; }
+  .card.loaded { border-color: var(--accent); background: #f0f6f3; }
+  .upload-card { text-align: center; padding: 13px; }
+  .upload-card .label { font-size: 12.5px; font-weight: 500; margin-bottom: 3px; }
+  .upload-card .hint { font-size: 10.5px; color: var(--muted); }
+  .upload-card.loaded .hint { color: var(--accent); }
+  .edit-card { text-align: center; font-weight: 500; }
+  input[type="file"] { display: none; }
+
+  .search-input:focus, .manager-select:focus { outline: none; border-color: var(--ink); }
+  .manager-select { cursor: pointer; }
+  .manager-select:disabled { opacity: 0.5; }
+
+  .results-list {
+    max-height: 240px;
+    overflow-y: auto;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--paper);
+  }
+  .result-item {
+    padding: 9px 12px;
+    cursor: pointer;
+    font-size: 12.5px;
+    border-bottom: 1px solid var(--line);
+  }
+  .result-item:hover { background: var(--soft); }
+  .result-item.active { background: var(--ink); color: var(--paper); }
+  .result-item.active .sub { color: #bbb; }
+  .result-item:last-child { border-bottom: none; }
+  .result-item .sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+  .result-empty { padding: 14px; font-size: 11.5px; color: var(--muted); text-align: center; }
+
+  .sample-link {
+    font-size: 11px;
+    color: var(--muted);
+    text-decoration: underline;
+    cursor: pointer;
+    margin-top: 4px;
+    display: inline-block;
+  }
+  .sample-link:hover { color: var(--ink); }
+
+  /* MAIN */
+  .main {
+    margin-left: 280px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 30px 30px 60px;
+  }
+  .toolbar {
+    width: 794px;
+    max-width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+  .toolbar-title {
+    font-size: 11px;
+    letter-spacing: 2.5px;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .toolbar-title .dot {
+    display: inline-block;
+    width: 6px; height: 6px;
+    background: var(--accent);
+    border-radius: 50%;
+    margin-right: 8px;
+    vertical-align: middle;
+  }
+  .toolbar-actions { display: flex; gap: 6px; }
+  .action-btn {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    padding: 8px 14px;
+    border-radius: 5px;
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    font-weight: 500;
+    transition: all 0.15s;
+  }
+  .action-btn:hover:not(:disabled) {
+    background: var(--ink); color: var(--paper); border-color: var(--ink);
+  }
+  .action-btn.primary {
+    background: var(--ink); color: var(--paper); border-color: var(--ink);
+  }
+  .action-btn.primary:hover:not(:disabled) { background: #000; }
+  .action-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  /* MODAL */
+  .modal-backdrop {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.55);
+    z-index: 999;
+    align-items: center; justify-content: center;
+  }
+  .modal-backdrop.show { display: flex; }
+  .modal {
+    background: var(--paper);
+    width: min(95vw, 1100px);
+    max-height: 90vh;
+    border-radius: 10px;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .modal-header {
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--line);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .modal-title { font-family: 'Nanum Myeongjo', serif; font-size: 18px; font-weight: 700; }
+  .modal-tabs { display: flex; padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--soft); }
+  .modal-tab {
+    padding: 11px 18px;
+    font-size: 12px;
+    cursor: pointer;
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+  }
+  .modal-tab.active { border-bottom-color: var(--ink); font-weight: 600; }
+  .modal-body { padding: 18px 24px; overflow: auto; flex: 1; }
+  .modal-footer {
+    padding: 14px 24px;
+    border-top: 1px solid var(--line);
+    display: flex; justify-content: space-between; gap: 10px;
+  }
+  .modal-footer .actions { display: flex; gap: 8px; }
+  .modal-close { background: transparent; border: none; font-size: 22px; cursor: pointer; color: var(--muted); }
+  .data-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .data-table th {
+    background: var(--ink); color: var(--paper);
+    padding: 8px; text-align: left; font-weight: 500;
+    font-size: 11px; position: sticky; top: 0;
+  }
+  .data-table td { border-bottom: 1px solid var(--line); padding: 6px; }
+  .data-table td input {
+    width: 100%; border: 1px solid transparent;
+    padding: 5px 7px; font-size: 12px; font-family: inherit;
+    background: transparent; border-radius: 3px;
+  }
+  .data-table td input:focus { outline: none; border-color: var(--ink); background: #fffbe6; }
+  .row-del {
+    background: transparent; border: 1px solid var(--line);
+    color: #c44; cursor: pointer; padding: 3px 8px;
+    font-size: 11px; border-radius: 3px;
+  }
+
+  /* ═══════════════════════════════════
+     CERTIFICATE
+     ═══════════════════════════════════ */
+  .cert-wrapper {
+    background: var(--paper);
+    box-shadow: 0 20px 50px rgba(0,0,0,0.12), 0 4px 12px rgba(0,0,0,0.06);
+    width: 794px;
+    min-height: 1123px;
+    padding: 56px 60px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .doc-no {
+    font-size: 12px;
+    margin-bottom: 10px;
+  }
+  .doc-no [contenteditable] {
+    outline: none;
+    padding: 1px 4px;
+    margin-left: 2px;
+    border-bottom: 1px dotted transparent;
+    min-width: 200px;
+    display: inline-block;
+  }
+  .doc-no [contenteditable]:hover { border-bottom-color: var(--line); }
+  .doc-no [contenteditable]:focus {
+    background: #fffbe6;
+    border-bottom: 1px solid #d4b740;
+  }
+
+  /* 메인 표: 단일 7컬럼 그리드 */
+  .cert-table {
+    width: 100%;
+    border-collapse: collapse;
+    border: 1.5px solid var(--border-color);
+    table-layout: fixed;
+  }
+  .cert-table td, .cert-table th {
+    border: 1px solid var(--border-color);
+    padding: 7px 6px;
+    font-size: 11px;
+    vertical-align: middle;
+    text-align: center;
+    overflow: hidden;
+    word-break: keep-all;
+    line-height: 1.4;
+    background: var(--paper);
+    color: var(--ink);
+  }
+  .cert-table th {
+    background: var(--soft);
+    font-weight: 600;
+    padding: 7px 4px;
+    letter-spacing: 0.5px;
+  }
+
+  /* 제목 */
+  .title-row td {
+    padding: 14px 0 !important;
+  }
+  .cert-title {
+    font-family: 'Nanum Myeongjo', serif;
+    font-size: 25px;
+    font-weight: 800;
+    letter-spacing: 11px;
+    padding-left: 11px;
+  }
+
+  /* 가로 섹션 헤더 (인적사항, 강의사항) - 부드러운 톤 */
+  .section-header td {
+    background: #e8e4d8 !important;
+    color: #3a3a30 !important;
+    padding: 9px 0 !important;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 6px;
+    text-align: center;
+    border-top: 1px solid var(--border-color) !important;
+    border-bottom: 1px solid var(--border-color) !important;
+  }
+
+  .label-field {
+    background: var(--soft);
+    font-weight: 600;
+    letter-spacing: 2px;
+    font-size: 11.5px;
+  }
+  .val { text-align: left; padding-left: 12px !important; }
+  .val.center { text-align: center; }
+
+  /* 강의 데이터 행 */
+  .lec-cell {
+    height: 28px;
+    font-size: 10.5px;
+    padding: 4px 4px !important;
+  }
+  .target-tag { font-size: 8.5px; color: #555; margin-right: 1px; }
+
+  /* 총계 행 */
+  .total-row td { padding: 9px 6px !important; font-size: 11px; }
+
+  /* 확인 문구 */
+  .confirm-row td { padding: 10px 0 !important; text-align: center; font-size: 12px; }
+
+  /* 담당정보 */
+  .mgr-header td {
+    background: var(--soft);
+    padding: 8px 4px !important;
+    font-weight: 600;
+    letter-spacing: 2.5px;
+    font-size: 12px;
+  }
+  .mgr-values td { padding: 11px 4px !important; font-size: 12px; }
+
+  /* 발급일 */
+  .date-row td {
+    padding: 14px 0 !important;
+    text-align: center;
+    font-family: 'Nanum Myeongjo', serif;
+    font-size: 15px;
+    letter-spacing: 4px;
+  }
+  .date-row [contenteditable] {
+    outline: none;
+    min-width: 36px;
+    text-align: center;
+    padding: 0 4px;
+    display: inline-block;
+  }
+  .date-row [contenteditable]:focus {
+    background: #fffbe6;
+    box-shadow: inset 0 -2px 0 #d4b740;
+  }
+
+  /* 기관장 */
+  .issuer-row td {
+    padding: 14px 0 !important;
+    text-align: center;
+    font-family: 'Nanum Myeongjo', serif;
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: 2.5px;
+  }
+
+  .toast {
+    position: fixed;
+    bottom: 24px; right: 24px;
+    background: var(--ink);
+    color: var(--paper);
+    padding: 12px 20px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    transform: translateY(20px);
+    opacity: 0;
+    transition: all 0.3s;
+    z-index: 2000;
+    pointer-events: none;
+  }
+  .toast.show { transform: translateY(0); opacity: 1; }
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">강의 사실 확인서<br>발급 시스템</div>
+  <div class="brand-sub">Kimje · Certificate</div>
+
+  <div class="section-title">데이터</div>
+  <label class="card upload-card" id="uploadBox" for="dataFile">
+    <div class="label">엑셀 파일 업로드</div>
+    <div class="hint" id="uploadHint">.xlsx 파일</div>
+  </label>
+  <input type="file" id="dataFile" accept=".xlsx,.xls">
+  <button class="card edit-card" id="editDataBtn" disabled>엑셀 데이터 편집</button>
+  <span class="sample-link" id="loadSample">▸ 샘플 데이터 불러오기</span>
+
+  <div class="section-title">강사 검색</div>
+  <input type="text" class="search-input" id="searchInput" placeholder="강사 이름 입력...">
+  <div class="results-list" id="resultsList">
+    <div class="result-empty">데이터를 먼저 불러오세요</div>
+  </div>
+
+  <div class="section-title">담당자 선택</div>
+  <select class="manager-select" id="managerSelect" disabled>
+    <option value="">담당자를 선택하세요</option>
+  </select>
+</aside>
+
+<main class="main">
+  <div class="toolbar">
+    <div class="toolbar-title"><span class="dot"></span>강의 사실 확인서 미리보기</div>
+    <div class="toolbar-actions">
+      <button class="action-btn" id="resetBtn">초기화</button>
+      <button class="action-btn primary" id="pdfBtn" disabled>📄 PDF로 저장</button>
+    </div>
+  </div>
+
+  <div class="cert-wrapper" id="certificate">
+    <div class="doc-no">
+      <span>발급번호</span>
+      <span contenteditable="true" id="docNo" data-placeholder="숫자만 입력하세요"></span>
+    </div>
+
+    <!-- 
+      ★ 핵심: rowspan 완전 제거. 모든 행이 단순 가로 행.
+      7컬럼 그리드: 부터 | 까지 | 횟수 | 시간 | 대상 | 과목명 | 강의장소
+      
+      인적사항/강의사항은 가로 섹션 헤더 (검정 배경 + 흰 글씨)
+    -->
+    <table class="cert-table">
+      <colgroup>
+        <col style="width: 15%"><!-- 부터 -->
+        <col style="width: 15%"><!-- 까지 -->
+        <col style="width: 8%"><!-- 횟수 -->
+        <col style="width: 9%"><!-- 시간 -->
+        <col style="width: 14%"><!-- 대상 -->
+        <col style="width: 19%"><!-- 과목명 -->
+        <col><!-- 강의장소 -->
+      </colgroup>
+
+      <!-- 제목 -->
+      <tr class="title-row">
+        <td colspan="7"><span class="cert-title">강의 사실 확인서</span></td>
+      </tr>
+
+      <!-- 인적사항 섹션 헤더 -->
+      <tr class="section-header">
+        <td colspan="7">인 적 사 항</td>
+      </tr>
+
+      <!-- 인적사항 데이터 (2행) -->
+      <tr>
+        <td class="label-field">성 명</td>
+        <td class="val" colspan="2" data-field="name">&nbsp;</td>
+        <td class="label-field" colspan="2">생년월일</td>
+        <td class="val" colspan="2" data-field="birth">&nbsp;</td>
+      </tr>
+      <tr>
+        <td class="label-field">주 소</td>
+        <td class="val" colspan="6" data-field="address">&nbsp;</td>
+      </tr>
+
+      <!-- 강의사항 섹션 헤더 -->
+      <tr class="section-header">
+        <td colspan="7">강 의 사 항</td>
+      </tr>
+
+      <!-- 강의사항 헤더 1단 -->
+      <tr>
+        <th colspan="2">위촉기간</th>
+        <th colspan="2">강의횟수 및 시간</th>
+        <th colspan="3">프로그램</th>
+      </tr>
+      <!-- 강의사항 헤더 2단 -->
+      <tr>
+        <th>부터</th>
+        <th>까지</th>
+        <th>횟수</th>
+        <th>시간</th>
+        <th>대상</th>
+        <th>과목명</th>
+        <th>강의장소</th>
+      </tr>
+
+      <!-- 강의 데이터 15행 -->
+      <tbody id="lectureBody"></tbody>
+
+      <!-- 용도/총계 - 가로 배치 -->
+      <tr class="total-row">
+        <td class="label-field">용 도</td>
+        <td colspan="2" class="val center" data-field="purpose">제출용</td>
+        <td class="label-field">총 계</td>
+        <td colspan="3" class="val center">총 <span data-field="totalCount">0</span>회, 총 <span data-field="totalHours">0</span>시간</td>
+      </tr>
+
+      <!-- 확인 문구 -->
+      <tr class="confirm-row">
+        <td colspan="7">위와 같이 사실을 확인합니다.</td>
+      </tr>
+
+      <!-- 담당정보 라벨 -->
+      <tr class="mgr-header">
+        <td colspan="3">담당부서</td>
+        <td colspan="2">담 당 자</td>
+        <td colspan="2">연 락 처</td>
+      </tr>
+      <!-- 담당정보 값 -->
+      <tr class="mgr-values">
+        <td colspan="3" data-field="mgrDept">&nbsp;</td>
+        <td colspan="2"><span data-field="mgrName"></span><span data-field="mgrSeal"></span></td>
+        <td colspan="2" data-field="mgrPhone">&nbsp;</td>
+      </tr>
+
+      <!-- 발급일자 -->
+      <tr class="date-row">
+        <td colspan="7">
+          <span contenteditable="true" data-field="issueY" data-placeholder="0000">2026</span> .
+          <span contenteditable="true" data-field="issueM" data-placeholder="00">05</span> .
+          <span contenteditable="true" data-field="issueD" data-placeholder="00">11</span> .
+        </td>
+      </tr>
+
+      <!-- 기관장 -->
+      <tr class="issuer-row">
+        <td colspan="7">전북특별자치도교육청김제학생교육문화관장</td>
+      </tr>
+    </table>
+  </div>
+</main>
+
+<div class="modal-backdrop" id="modal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">엑셀 데이터 편집</div>
+      <button class="modal-close" id="modalClose">×</button>
+    </div>
+    <div class="modal-tabs">
+      <button class="modal-tab active" data-tab="lec">강사 정보</button>
+      <button class="modal-tab" data-tab="his">강의 정보</button>
+      <button class="modal-tab" data-tab="mgr">담당자</button>
+    </div>
+    <div class="modal-body"><div id="tabContent"></div></div>
+    <div class="modal-footer">
+      <button class="action-btn" id="addRowBtn">+ 행 추가</button>
+      <div class="actions">
+        <button class="action-btn" id="exportXlsxBtn">엑셀로 내보내기</button>
+        <button class="action-btn primary" id="saveDbBtn">저장 후 닫기</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const FIXED_ROWS = 15;
+let DB = { lecturers: [], lectures: [], managers: [] };
+let activeTab = 'lec';
+
+const toast = (msg) => {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2400);
+};
+
+// 발급번호 자동 포맷
+function formatDocNo(raw) {
+  const digits = String(raw || '').replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  let result = 'P';
+  if (digits.length <= 8) result += digits;
+  else if (digits.length <= 12) result += digits.slice(0, 8) + '-' + digits.slice(8);
+  else result += digits.slice(0, 8) + '-' + digits.slice(8, 12) + '-' + digits.slice(12, 18);
+  if (digits.length >= 18) result += '호';
+  return result;
+}
+
+const docNoEl = document.getElementById('docNo');
+docNoEl.addEventListener('input', (e) => {
+  const el = e.target;
+  const sel = window.getSelection();
+  
+  // 현재 커서 위치 = 시작부터 커서까지의 "숫자 개수"를 세서 저장
+  // 포맷팅 후에도 같은 숫자 개수 위치에 커서 복원
+  let digitsBeforeCursor = 0;
+  if (sel.rangeCount > 0) {
+    const range = sel.getRangeAt(0);
+    const preRange = range.cloneRange();
+    preRange.selectNodeContents(el);
+    preRange.setEnd(range.endContainer, range.endOffset);
+    const textBeforeCursor = preRange.toString();
+    digitsBeforeCursor = (textBeforeCursor.match(/[0-9]/g) || []).length;
+  }
+  
+  const raw = el.textContent;
+  const formatted = formatDocNo(raw);
+  
+  if (formatted !== raw) {
+    el.textContent = formatted;
+    
+    // 같은 숫자 개수 위치까지 커서 이동
+    const textNode = el.firstChild;
+    if (textNode) {
+      let pos = 0;
+      let digitsSeen = 0;
+      const fullText = formatted;
+      for (let i = 0; i < fullText.length; i++) {
+        if (digitsSeen >= digitsBeforeCursor) break;
+        if (/[0-9]/.test(fullText[i])) digitsSeen++;
+        pos = i + 1;
+      }
+      // 숫자가 디지트 카운트만큼 카운트되면 그 다음 위치로
+      const range = document.createRange();
+      const newSel = window.getSelection();
+      try {
+        range.setStart(textNode, Math.min(pos, fullText.length));
+        range.collapse(true);
+        newSel.removeAllRanges();
+        newSel.addRange(range);
+      } catch(e) { /* 위치 복원 실패 시 무시 */ }
+    }
+  }
+});
+
+function parseFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const wb = XLSX.read(e.target.result, { type: 'binary', cellDates: true });
+        const result = { lecturers: [], lectures: [], managers: [] };
+        wb.SheetNames.forEach(name => {
+          const json = XLSX.utils.sheet_to_json(wb.Sheets[name], { defval: '', raw: false });
+          if (name.includes('강사')) result.lecturers = json;
+          else if (name.includes('강의')) result.lectures = json;
+          else if (name.includes('담당')) result.managers = json;
+        });
+        resolve(result);
+      } catch (err) { reject(err); }
+    };
+    reader.readAsBinaryString(file);
+  });
+}
+
+document.getElementById('dataFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    DB = await parseFile(file);
+    document.getElementById('uploadBox').classList.add('loaded');
+    const shortName = file.name.length > 18 ? file.name.slice(0,16)+'…' : file.name;
+    document.getElementById('uploadHint').textContent = `✓ ${shortName}`;
+    afterDataLoad();
+    toast(`강사 ${DB.lecturers.length}명, 강의 ${DB.lectures.length}건, 담당자 ${DB.managers.length}명`);
+  } catch(err) { toast('파일 읽기 실패: ' + err.message); }
+});
+
+function afterDataLoad() {
+  document.getElementById('editDataBtn').disabled = false;
+  populateManagerSelect();
+  renderSearchResults('');
+}
+
+function getKey(row, candidates) {
+  if (!row) return null;
+  const keys = Object.keys(row);
+  for (const c of candidates) {
+    const found = keys.find(k => k.replace(/\s/g,'').toLowerCase() === c.replace(/\s/g,'').toLowerCase());
+    if (found) return found;
+  }
+  return null;
+}
+function getVal(row, candidates) {
+  const k = getKey(row, candidates);
+  return k ? row[k] : '';
+}
+
+document.getElementById('searchInput').addEventListener('input', (e) => {
+  renderSearchResults(e.target.value);
+});
+
+function renderSearchResults(query) {
+  const list = document.getElementById('resultsList');
+  if (DB.lecturers.length === 0) {
+    list.innerHTML = '<div class="result-empty">데이터를 먼저 불러오세요</div>';
+    return;
+  }
+  const filtered = query
+    ? DB.lecturers.filter(r => String(getVal(r, ['이름','성명','강사명'])).includes(query))
+    : DB.lecturers;
+  if (filtered.length === 0) {
+    list.innerHTML = '<div class="result-empty">검색 결과 없음</div>';
+    return;
+  }
+  list.innerHTML = filtered.slice(0, 40).map(r => {
+    const id = getVal(r, ['강사ID','ID']);
+    const name = getVal(r, ['이름','성명']);
+    const phone = getVal(r, ['전화번호','연락처']);
+    return `<div class="result-item" data-id="${id}">
+      <div style="font-weight:500;">${name || '(이름 없음)'}</div>
+      <div class="sub">${id} ${phone ? '· '+phone : ''}</div>
+    </div>`;
+  }).join('');
+  list.querySelectorAll('.result-item').forEach(item => {
+    item.addEventListener('click', () => {
+      document.querySelectorAll('.result-item').forEach(x => x.classList.remove('active'));
+      item.classList.add('active');
+      loadLecturer(item.dataset.id);
+    });
+  });
+}
+
+function loadLecturer(lecturerId) {
+  const lec = DB.lecturers.find(r => String(getVal(r,['강사ID','ID'])) === String(lecturerId));
+  if (!lec) return;
+
+  setField('name', getVal(lec, ['이름','성명']));
+  setField('birth', formatBirth(getVal(lec, ['생년월일'])));
+  setField('address', getVal(lec, ['주소']));
+
+  const myLectures = DB.lectures.filter(r =>
+    String(getVal(r, ['강사ID'])) === String(lecturerId)
+  );
+  renderLectureRows(myLectures);
+
+  // 담당자는 자동 선택하지 않음 - 사용자가 직접 선택해야 함
+  // (기존 선택 유지)
+
+  const today = new Date();
+  setField('issueY', today.getFullYear());
+  setField('issueM', String(today.getMonth()+1).padStart(2,'0'));
+  setField('issueD', String(today.getDate()).padStart(2,'0'));
+
+  const ymd = `${today.getFullYear()}${String(today.getMonth()+1).padStart(2,'0')}${String(today.getDate()).padStart(2,'0')}`;
+  const seq = String(lecturerId).replace(/[^0-9]/g,'').padStart(4,'0').slice(-4);
+  const rand = String(Math.floor(Math.random()*900000+100000));
+  document.getElementById('docNo').textContent = formatDocNo(ymd + seq + rand);
+
+  document.getElementById('pdfBtn').disabled = false;
+  toast(`${getVal(lec,['이름','성명'])} — 강의 ${myLectures.length}건 로드됨`);
+}
+
+function setField(field, value) {
+  const els = document.querySelectorAll(`[data-field="${field}"]`);
+  const v = (value === undefined || value === null) ? '' : String(value);
+  els.forEach(el => { el.textContent = v || '\u00A0'; });
+}
+
+function formatBirth(str) {
+  if (!str) return '';
+  const m = String(str).trim().match(/(\d{2,4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})/);
+  if (m) {
+    let y = parseInt(m[1]); if (y < 100) y += 1900;
+    return `${y}.${String(m[2]).padStart(2,'0')}.${String(m[3]).padStart(2,'0')}.`;
+  }
+  return String(str);
+}
+function formatDate(str) {
+  if (!str) return '';
+  const m = String(str).trim().match(/(\d{2,4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})/);
+  if (m) {
+    let y = parseInt(m[1]); if (y < 100) y += 2000;
+    return `${y}.${String(m[2]).padStart(2,'0')}.${String(m[3]).padStart(2,'0')}.`;
+  }
+  return String(str);
+}
+function formatTarget(str) {
+  if (!str) return '';
+  return String(str).replace(/(\[[^\]]+\])/g, '<span class="target-tag">$1</span>');
+}
+
+function renderLectureRows(lectures) {
+  const tbody = document.getElementById('lectureBody');
+  tbody.innerHTML = '';
+  let totalCount = 0, totalHours = 0;
+
+  for (let i = 0; i < FIXED_ROWS; i++) {
+    const lec = lectures[i];
+    let from='\u00A0', to='\u00A0', cnt='\u00A0', hr='\u00A0', target='\u00A0', subject='\u00A0', place='\u00A0';
+    if (lec) {
+      from = lec.from ? formatDate(lec.from) : (formatDate(getVal(lec,['위촉시작일','시작일'])) || '\u00A0');
+      to = lec.to ? formatDate(lec.to) : (formatDate(getVal(lec,['위촉종료일','종료일'])) || '\u00A0');
+      cnt = getVal(lec, ['강의횟수','횟수']) || '\u00A0';
+      hr = getVal(lec, ['총시간','시간']) || '\u00A0';
+      target = getVal(lec, ['대상']) || '\u00A0';
+      subject = getVal(lec, ['과목명','과목']) || '\u00A0';
+      place = getVal(lec, ['강의장소','장소']) || '\u00A0';
+      const cntNum = parseInt(String(cnt).replace(/[^0-9]/g,''));
+      const hrNum = parseInt(String(hr).replace(/[^0-9]/g,''));
+      if (!isNaN(cntNum)) totalCount += cntNum;
+      if (!isNaN(hrNum)) totalHours += hrNum;
+    }
+    const tr = document.createElement('tr');
+    // 정확히 7개 td. 어떤 rowspan도 없음.
+    tr.innerHTML = `
+      <td class="lec-cell">${from}</td>
+      <td class="lec-cell">${to}</td>
+      <td class="lec-cell">${cnt}</td>
+      <td class="lec-cell">${hr}</td>
+      <td class="lec-cell">${target !== '\u00A0' ? formatTarget(target) : '\u00A0'}</td>
+      <td class="lec-cell">${subject}</td>
+      <td class="lec-cell">${place}</td>
+    `;
+    tbody.appendChild(tr);
+  }
+  setField('totalCount', totalCount || 0);
+  setField('totalHours', totalHours || 0);
+}
+
+function populateManagerSelect() {
+  const sel = document.getElementById('managerSelect');
+  sel.innerHTML = '<option value="">담당자를 선택하세요</option>';
+  DB.managers.forEach(m => {
+    const id = getVal(m, ['담당자ID','ID']);
+    const name = getVal(m, ['담당자명','이름','성명']);
+    const dept = getVal(m, ['부서']);
+    const opt = document.createElement('option');
+    opt.value = id;
+    opt.textContent = `[${dept}] ${name}`;
+    sel.appendChild(opt);
+  });
+  sel.disabled = DB.managers.length === 0;
+}
+
+document.getElementById('managerSelect').addEventListener('change', (e) => {
+  applyManager(e.target.value);
+});
+
+function applyManager(mgrId) {
+  const m = DB.managers.find(r => String(getVal(r, ['담당자ID','ID'])) === String(mgrId));
+  if (!m) {
+    setField('mgrDept',''); setField('mgrName',''); setField('mgrPhone','');
+    setField('mgrSeal','');
+    return;
+  }
+  setField('mgrDept', getVal(m, ['부서']));
+  const mgrName = getVal(m, ['담당자명','이름','성명']);
+  setField('mgrName', mgrName);
+  setField('mgrSeal', mgrName ? ' (인)' : '');
+  setField('mgrPhone', getVal(m, ['연락처','전화번호']));
+}
+
+const SCHEMAS = {
+  lec: { label: '강사 정보', columns: ['강사ID','이름','성별','생년월일','주소','전화번호'], key: 'lecturers' },
+  his: { label: '강의 정보', columns: ['강의ID','강사ID','위촉시작일','위촉종료일','대상','과목명','강의장소','강의횟수','총시간','담당자ID'], key: 'lectures' },
+  mgr: { label: '담당자', columns: ['담당자ID','부서','담당자명','연락처'], key: 'managers' }
+};
+
+document.getElementById('editDataBtn').addEventListener('click', () => {
+  document.getElementById('modal').classList.add('show');
+  renderDataTable('lec');
+});
+document.getElementById('modalClose').addEventListener('click', () => {
+  document.getElementById('modal').classList.remove('show');
+});
+document.querySelectorAll('.modal-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.modal-tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    renderDataTable(tab.dataset.tab);
+  });
+});
+
+function renderDataTable(tabKey) {
+  activeTab = tabKey;
+  const schema = SCHEMAS[tabKey];
+  const rows = DB[schema.key];
+  let html = '<table class="data-table"><thead><tr>';
+  schema.columns.forEach(c => html += `<th>${c}</th>`);
+  html += '<th style="width:40px;"></th></tr></thead><tbody>';
+  rows.forEach((row, idx) => {
+    html += '<tr>';
+    schema.columns.forEach(c => {
+      const v = row[c] !== undefined ? row[c] : (getVal(row, [c]) || '');
+      html += `<td><input data-idx="${idx}" data-col="${c}" value="${escapeHtml(String(v))}"></td>`;
+    });
+    html += `<td><button class="row-del" data-idx="${idx}">삭제</button></td>`;
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  document.getElementById('tabContent').innerHTML = html;
+
+  document.querySelectorAll('#tabContent input').forEach(inp => {
+    inp.addEventListener('input', (e) => {
+      const idx = parseInt(e.target.dataset.idx);
+      const col = e.target.dataset.col;
+      DB[schema.key][idx][col] = e.target.value;
+    });
+  });
+  document.querySelectorAll('.row-del').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      const idx = parseInt(e.target.dataset.idx);
+      DB[schema.key].splice(idx, 1);
+      renderDataTable(tabKey);
+    });
+  });
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+document.getElementById('addRowBtn').addEventListener('click', () => {
+  const schema = SCHEMAS[activeTab];
+  const newRow = {};
+  schema.columns.forEach(c => newRow[c] = '');
+  DB[schema.key].push(newRow);
+  renderDataTable(activeTab);
+});
+
+document.getElementById('saveDbBtn').addEventListener('click', () => {
+  document.getElementById('modal').classList.remove('show');
+  populateManagerSelect();
+  renderSearchResults(document.getElementById('searchInput').value);
+  toast('저장됨 (메모리). 영구 보존은 [엑셀로 내보내기]');
+});
+
+document.getElementById('exportXlsxBtn').addEventListener('click', () => {
+  const wb = XLSX.utils.book_new();
+  ['lec','his','mgr'].forEach(k => {
+    const sch = SCHEMAS[k];
+    const ws = XLSX.utils.json_to_sheet(DB[sch.key], { header: sch.columns });
+    XLSX.utils.book_append_sheet(wb, ws, sch.label);
+  });
+  XLSX.writeFile(wb, '강사_강의_DB.xlsx');
+  toast('엑셀 파일 다운로드 완료');
+});
+
+/* ═══════════════════════════════════
+   PDF 생성 - html2canvas (안정성 위주)
+   미리보기를 그대로 캡처해서 PDF에 박음
+   ═══════════════════════════════════ */
+document.getElementById('pdfBtn').addEventListener('click', async () => {
+  toast('PDF 생성 중...');
+  const cert = document.getElementById('certificate');
+  if (document.activeElement) document.activeElement.blur();
+  await new Promise(r => setTimeout(r, 100));
+
+  try {
+    const canvas = await html2canvas(cert, {
+      scale: 2.5,
+      backgroundColor: '#ffffff',
+      useCORS: true,
+      logging: false,
+      width: cert.offsetWidth,
+      height: cert.offsetHeight,
+      windowWidth: cert.offsetWidth,
+      windowHeight: cert.offsetHeight,
+      onclone: (clonedDoc) => {
+        const c = clonedDoc.getElementById('certificate');
+        if (c) {
+          c.style.boxShadow = 'none';
+          c.style.margin = '0';
+        }
+      }
+    });
+
+    const imgData = canvas.toDataURL('image/png');
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+    const pageW = pdf.internal.pageSize.getWidth();
+    const pageH = pdf.internal.pageSize.getHeight();
+    
+    // 캔버스 비율에 맞춰 PDF에 fit
+    const canvasRatio = canvas.height / canvas.width;
+    const pageRatio = pageH / pageW;
+    
+    let imgW, imgH;
+    if (canvasRatio > pageRatio) {
+      // 캔버스가 더 길쭉 → 높이를 페이지에 맞추고 폭을 조정
+      imgH = pageH;
+      imgW = pageH / canvasRatio;
+    } else {
+      // 캔버스가 더 넓음 → 폭을 페이지에 맞추고 높이를 조정
+      imgW = pageW;
+      imgH = pageW * canvasRatio;
+    }
+    
+    const offsetX = (pageW - imgW) / 2;
+    const offsetY = (pageH - imgH) / 2;
+    pdf.addImage(imgData, 'PNG', offsetX, offsetY, imgW, imgH);
+    
+    const name = document.querySelector('[data-field="name"]').textContent.trim() || '강사';
+    pdf.save(`강의사실확인서_${name}.pdf`);
+    toast('PDF 저장 완료');
+  } catch (err) {
+    toast('PDF 생성 실패: ' + err.message);
+    console.error(err);
+  }
+});
+
+document.getElementById('resetBtn').addEventListener('click', () => {
+  if (!confirm('미리보기 내용을 모두 초기화하시겠습니까?')) return;
+  ['name','birth','address','mgrDept','mgrName','mgrSeal','mgrPhone','issueY','issueM','issueD'].forEach(f => setField(f,''));
+  renderLectureRows([]);
+  document.getElementById('docNo').textContent = '';
+  document.getElementById('managerSelect').value = '';
+  toast('초기화 완료');
+});
+
+document.getElementById('loadSample').addEventListener('click', () => {
+  DB = {
+    lecturers: [
+      { 강사ID:'LEC-001', 이름:'김도윤', 성별:'남', 생년월일:'1988.03.12', 주소:'전북 전주시 덕진구', 전화번호:'010-4123-5581' },
+      { 강사ID:'LEC-002', 이름:'박서연', 성별:'여', 생년월일:'1992.07.25', 주소:'전북 익산시 영등동', 전화번호:'010-8821-1045' },
+      { 강사ID:'LEC-004', 이름:'최유진', 성별:'여', 생년월일:'1995.05.14', 주소:'대전 유성구 봉명동', 전화번호:'010-7321-6654' },
+      { 강사ID:'LEC-006', 이름:'한지우', 성별:'여', 생년월일:'1991.10.02', 주소:'세종시 아름동', 전화번호:'010-6233-1942' },
+      { 강사ID:'LEC-010', 이름:'오세린', 성별:'여', 생년월일:'1993.06.21', 주소:'전남 순천시 조례동', 전화번호:'010-5241-9316' }
+    ],
+    lectures: [
+      { 강의ID:'HIS-001', 강사ID:'LEC-001', 위촉시작일:'2025.03.04', 위촉종료일:'2025.07.25', 대상:'[평생] 성인', 과목명:'ChatGPT 업무자동화', 강의장소:'전주학생교육문화관', 강의횟수:'6회', 총시간:'54시간', 담당자ID:'MGR-001' },
+      { 강의ID:'HIS-002', 강사ID:'LEC-001', 위촉시작일:'2025.08.05', 위촉종료일:'2025.10.31', 대상:'[학교] 학생', 과목명:'AI 프롬프트 기초', 강의장소:'김제학생교육문화관', 강의횟수:'4회', 총시간:'24시간', 담당자ID:'MGR-001' },
+      { 강의ID:'HIS-003', 강사ID:'LEC-006', 위촉시작일:'2025.04.07', 위촉종료일:'2025.09.01', 대상:'[평생] 성인', 과목명:'데이터 시각화', 강의장소:'세종인재개발원', 강의횟수:'8회', 총시간:'48시간', 담당자ID:'MGR-001' },
+      { 강의ID:'HIS-004', 강사ID:'LEC-006', 위촉시작일:'2025.02.10', 위촉종료일:'2025.06.30', 대상:'[학교] 학생', 과목명:'실무 엑셀 기초', 강의장소:'익산교육지원청', 강의횟수:'4회', 총시간:'40시간', 담당자ID:'MGR-002' },
+      { 강의ID:'HIS-005', 강사ID:'LEC-006', 위촉시작일:'2025.09.01', 위촉종료일:'2025.11.28', 대상:'[평생] 성인', 과목명:'VBA 자동화', 강의장소:'전북평생학습관', 강의횟수:'5회', 총시간:'30시간', 담당자ID:'MGR-001' },
+      { 강의ID:'HIS-006', 강사ID:'LEC-006', 위촉시작일:'2025.10.13', 위촉종료일:'2025.12.12', 대상:'[학교] 학생', 과목명:'SQL 기초', 강의장소:'세종교육연수원', 강의횟수:'9회', 총시간:'27시간', 담당자ID:'MGR-003' },
+      { 강의ID:'HIS-007', 강사ID:'LEC-010', 위촉시작일:'2025.01.06', 위촉종료일:'2025.05.30', 대상:'[평생] 성인', 과목명:'SNS 디자인 제작', 강의장소:'순천평생학습관', 강의횟수:'17회', 총시간:'51시간', 담당자ID:'MGR-001' }
+    ],
+    managers: [
+      { 담당자ID:'MGR-001', 부서:'교육문화과', 담당자명:'이영란', 연락처:'063-540-2101' },
+      { 담당자ID:'MGR-002', 부서:'교육문화과', 담당자명:'라인영', 연락처:'063-540-2102' },
+      { 담당자ID:'MGR-003', 부서:'교육문화과', 담당자명:'김지훈', 연락처:'063-540-2103' }
+    ]
+  };
+  document.getElementById('uploadBox').classList.add('loaded');
+  document.getElementById('uploadHint').textContent = `✓ 샘플 데이터`;
+  afterDataLoad();
+  toast(`샘플 로드 — 강사 ${DB.lecturers.length}명, 강의 ${DB.lectures.length}건`);
+});
+
+renderLectureRows([]);
+</script>
+</body>
+</html>
