@@ -272,15 +272,24 @@
     border-bottom: 1px solid #d4b740;
   }
 
-  /* 메인 표: 단일 7컬럼 그리드 */
+  /* 메인 표: 단일 7컬럼 그리드 
+     ★ border-collapse 대신 단방향 보더(top/left만) 사용해서
+        html2canvas의 보더 두께 부풀림 문제 해결
+  */
   .cert-table {
     width: 100%;
-    border-collapse: collapse;
-    border: 1.5px solid var(--border-color);
+    border-collapse: separate;
+    border-spacing: 0;
+    border-top: 1px solid var(--border-color);
+    border-left: 1px solid var(--border-color);
     table-layout: fixed;
   }
   .cert-table td, .cert-table th {
-    border: 1px solid var(--border-color);
+    /* 오른쪽/아래 보더만 그림 - 인접 셀과 겹치지 않음 */
+    border-right: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--border-color);
+    border-top: none;
+    border-left: none;
     padding: 7px 6px;
     font-size: 11px;
     vertical-align: middle;
@@ -319,8 +328,6 @@
     font-size: 12px;
     letter-spacing: 6px;
     text-align: center;
-    border-top: 1px solid var(--border-color) !important;
-    border-bottom: 1px solid var(--border-color) !important;
   }
 
   .label-field {
@@ -952,8 +959,8 @@ document.getElementById('exportXlsxBtn').addEventListener('click', () => {
 });
 
 /* ═══════════════════════════════════
-   PDF 생성 - html2canvas (안정성 위주)
-   미리보기를 그대로 캡처해서 PDF에 박음
+   PDF 생성 - html2canvas
+   ★ scale 낮춰 보더 픽셀 정확도 ↑, 단방향 보더로 두께 부풀림 차단
    ═══════════════════════════════════ */
 document.getElementById('pdfBtn').addEventListener('click', async () => {
   toast('PDF 생성 중...');
@@ -963,10 +970,13 @@ document.getElementById('pdfBtn').addEventListener('click', async () => {
 
   try {
     const canvas = await html2canvas(cert, {
-      scale: 2.5,
+      scale: 2,
       backgroundColor: '#ffffff',
       useCORS: true,
       logging: false,
+      letterRendering: true,
+      allowTaint: false,
+      imageTimeout: 0,
       width: cert.offsetWidth,
       height: cert.offsetHeight,
       windowWidth: cert.offsetWidth,
@@ -986,24 +996,21 @@ document.getElementById('pdfBtn').addEventListener('click', async () => {
     const pageW = pdf.internal.pageSize.getWidth();
     const pageH = pdf.internal.pageSize.getHeight();
     
-    // 캔버스 비율에 맞춰 PDF에 fit
     const canvasRatio = canvas.height / canvas.width;
     const pageRatio = pageH / pageW;
     
     let imgW, imgH;
     if (canvasRatio > pageRatio) {
-      // 캔버스가 더 길쭉 → 높이를 페이지에 맞추고 폭을 조정
       imgH = pageH;
       imgW = pageH / canvasRatio;
     } else {
-      // 캔버스가 더 넓음 → 폭을 페이지에 맞추고 높이를 조정
       imgW = pageW;
       imgH = pageW * canvasRatio;
     }
     
     const offsetX = (pageW - imgW) / 2;
     const offsetY = (pageH - imgH) / 2;
-    pdf.addImage(imgData, 'PNG', offsetX, offsetY, imgW, imgH);
+    pdf.addImage(imgData, 'PNG', offsetX, offsetY, imgW, imgH, undefined, 'FAST');
     
     const name = document.querySelector('[data-field="name"]').textContent.trim() || '강사';
     pdf.save(`강의사실확인서_${name}.pdf`);
